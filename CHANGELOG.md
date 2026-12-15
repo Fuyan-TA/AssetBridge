@@ -4,7 +4,10 @@ All notable changes to AssetBridge are documented here.
 
 ## [Unreleased]
 
-No unreleased changes are currently documented.
+### Fixed
+
+- Write each batch report in an isolated staging directory. A failed publish
+  leaves the existing report in place instead of deleting it first.
 
 ## [0.3.0] - 2026-08-07
 

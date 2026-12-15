@@ -24,7 +24,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $vcpkgRevision = 'b5229343b4b80264ed51e89c6a7dcd0cbe85e9cc'
+          $vcpkgRevision = '504152f3f2a9fc3290c4214d05ff641be2c9b4c1'
           $baseline = 'b5229343b4b80264ed51e89c6a7dcd0cbe85e9cc'
           $env:VCPKG_ROOT = Join-Path $env:RUNNER_TEMP "vcpkg-$vcpkgRevision"
 
@@ -40,6 +40,19 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             throw "Failed to fetch the pinned vcpkg revision: $vcpkgRevision"
           }
+          # A shallow catalog checkout omits older baseline and port objects.
+          $assimp605History = 'dbd93ba1d1124b2b1eacfb7105ec3afd8e50a955'
+          foreach ($historyRevision in @($baseline, $assimp605History)) {
+            & git -C $env:VCPKG_ROOT fetch --depth 1 --no-tags origin $historyRevision
+            if ($LASTEXITCODE -ne 0) {
+              throw "Failed to fetch required vcpkg history: $historyRevision"
+            }
+          }
+          & git -C $env:VCPKG_ROOT cat-file -e '6ae8381bbc3636f3010498fb16ecfcebaded3f26^{tree}'
+          if ($LASTEXITCODE -ne 0) {
+            throw 'The Assimp 6.0.5 port tree is unavailable.'
+          }
+
           & git -C $env:VCPKG_ROOT checkout --detach $vcpkgRevision
           if ($LASTEXITCODE -ne 0) {
             throw "Failed to check out the pinned vcpkg revision: $vcpkgRevision"
@@ -115,7 +128,7 @@ jobs:
           $env:VCPKG_ROOT = $pinnedVcpkgRoot
           $env:VCPKG_DEFAULT_BINARY_CACHE = $pinnedBinaryCache
 
-          cmake --preset msvc-debug -DASSETBRIDGE_PACKAGE_GUI_SMOKE=OFF
+          cmake --preset msvc-debug -DASSETBRIDGE_PACKAGE_GUI_SMOKE=OFF -DASSETBRIDGE_TEST_GLB_BOUNDS=ON
 
       - name: Build Debug
         shell: pwsh
@@ -179,7 +192,7 @@ jobs:
           $env:VCPKG_ROOT = $pinnedVcpkgRoot
           $env:VCPKG_DEFAULT_BINARY_CACHE = $pinnedBinaryCache
 
-          cmake --preset msvc-release -DASSETBRIDGE_PACKAGE_GUI_SMOKE=OFF
+          cmake --preset msvc-release -DASSETBRIDGE_PACKAGE_GUI_SMOKE=OFF -DASSETBRIDGE_TEST_GLB_BOUNDS=ON
 
       - name: Build Release
         shell: pwsh

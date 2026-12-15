@@ -5,11 +5,12 @@
 #include "assetbridge/core/batch_serializer.hpp"
 #include "assetbridge/core/preflight_report.hpp"
 
+#include "batch_report_file.hpp"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
-#include <fstream>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -235,20 +236,6 @@ batch::BatchPreflightResult preflight_asset_job(
     return result;
 }
 
-class TemporaryReportFile {
-public:
-    explicit TemporaryReportFile(std::filesystem::path path) : path_(std::move(path)) {}
-    ~TemporaryReportFile() {
-        std::error_code ignored;
-        std::filesystem::remove(path_, ignored);
-    }
-    [[nodiscard]] const std::filesystem::path& path() const noexcept { return path_; }
-    void release() noexcept { path_.clear(); }
-
-private:
-    std::filesystem::path path_;
-};
-
 } // namespace
 
 batch::BatchExecutor make_asset_batch_executor() {
@@ -262,47 +249,8 @@ batch::BatchPreflightExecutor make_asset_batch_preflight_executor() {
 bool write_batch_report(
     const batch::BatchSnapshot& snapshot,
     std::string& error_message) {
-    if (snapshot.output_root.empty()) {
-        error_message = "The batch output root is empty.";
-        return false;
-    }
-
-    std::error_code error;
-    std::filesystem::create_directories(snapshot.output_root, error);
-    if (error || !std::filesystem::is_directory(snapshot.output_root, error)) {
-        error_message = "Could not create the batch output root: " + error.message();
-        return false;
-    }
-
-    const auto final_path = snapshot.output_root / "batch-report.json";
-    const auto temporary_path = snapshot.output_root / ".assetbridge-batch-report.tmp";
-    const auto serialized_report = batch_report_to_json(snapshot);
-    TemporaryReportFile temporary(temporary_path);
-    {
-        std::ofstream output(temporary.path(), std::ios::binary | std::ios::trunc);
-        if (!output) {
-            error_message = "Could not open the temporary batch report.";
-            return false;
-        }
-        output << serialized_report << '\n';
-        if (!output) {
-            error_message = "Could not finish writing the temporary batch report.";
-            return false;
-        }
-    }
-
-    std::filesystem::remove(final_path, error);
-    if (error) {
-        error_message = "Could not replace the previous batch report: " + error.message();
-        return false;
-    }
-    std::filesystem::rename(temporary.path(), final_path, error);
-    if (error) {
-        error_message = "Could not commit the batch report: " + error.message();
-        return false;
-    }
-    temporary.release();
-    return true;
+    return detail::write_batch_report_file(
+        snapshot.output_root, batch_report_to_json(snapshot), error_message);
 }
 
 } // namespace assetbridge
