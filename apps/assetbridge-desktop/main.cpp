@@ -10,6 +10,7 @@
 #include "assetbridge/desktop/desktop_batch_state.hpp"
 #include "assetbridge/platform/windows/windows_platform.hpp"
 #include "assetbridge/version.hpp"
+#include "cancel_acceptance_gate.hpp"
 
 #include <Windows.h>
 #include <d3d11.h>
@@ -24,6 +25,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -573,15 +575,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         return 14;
     }
 
+    assetbridge::desktop::CancelAcceptanceGate cancel_gate;
+    auto executor = assetbridge::make_asset_batch_executor();
+    if (acceptance_test && acceptance_cancel_after_current) {
+        executor = [&cancel_gate, convert = std::move(executor)](
+            const assetbridge::batch::BatchExecutionRequest& request,
+            const assetbridge::batch::BatchProgressCallback& progress) {
+            cancel_gate.wait_for_cancellation();
+            return convert(request, progress);
+        };
+    }
     DesktopBatchState state(
-        assetbridge::make_asset_batch_preflight_executor(),
-        assetbridge::make_asset_batch_executor());
+        assetbridge::make_asset_batch_preflight_executor(), std::move(executor));
     DesktopBatchWorker worker;
     std::vector<std::filesystem::path> pending_drop;
     std::vector<std::string> acceptance_input_utf8;
     bool acceptance_conversion_started = false;
     bool acceptance_cancel_requested = false;
-    int acceptance_exit_code = 0;
+    bool acceptance_report_attempted = false;
+    int acceptance_exit_code = acceptance_cancel_after_current ? 20 : 0;
     if (acceptance_test) {
         (void)state.set_output_root(*acceptance_output);
         acceptance_input_utf8.reserve(acceptance_inputs.size());
@@ -642,6 +654,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (!assetbridge::write_batch_report(*completed, report_error)) {
                 worker.set_report_error(std::move(report_error));
             }
+            acceptance_report_attempted = true;
         }
 
         if (acceptance_test && !worker.busy() && !acceptance_conversion_started) {
@@ -662,18 +675,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
         }
         if (acceptance_test && acceptance_cancel_after_current
-            && acceptance_conversion_started && worker.busy()
-            && !acceptance_cancel_requested) {
+            && acceptance_conversion_started && cancel_gate.waiting()) {
             acceptance_cancel_requested = state.cancel_after_current();
+            cancel_gate.finish(acceptance_cancel_requested);
         }
-        if (acceptance_test && acceptance_conversion_started && !worker.busy()) {
+        if (acceptance_test && acceptance_conversion_started && !worker.busy()
+            && (!acceptance_cancel_after_current || acceptance_report_attempted)) {
             const auto completed = state.snapshot();
             if (completed.status != BatchRunStatus::not_started
                 && completed.status != BatchRunStatus::running) {
                 const bool expected_result = acceptance_cancel_after_current
-                    ? completed.status == BatchRunStatus::partial
+                    ? acceptance_cancel_requested
+                        && completed.status == BatchRunStatus::partial
                         && completed.summary.succeeded == 1
-                        && completed.summary.canceled > 0
+                        && completed.summary.total > 1
+                        && completed.summary.canceled == completed.summary.total - 1
                         && completed.summary.failed == 0
                         && completed.summary.not_supported == 0
                     : completed.status == BatchRunStatus::success;
@@ -696,6 +712,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (smoke_test && rendered_frames >= 1) running = false;
     }
 
+    cancel_gate.finish(false);
     worker.wait();
     ImGui_ImplDX11_Shutdown();
     ImGui_ImplSDL3_Shutdown();

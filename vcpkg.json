@@ -12,5 +12,15 @@
       ]
     },
     "sdl3"
+  ],
+  "overrides": [
+    {
+      "name": "assimp",
+      "version": "6.0.5#0"
+    },
+    {
+      "name": "kubazip",
+      "version": "0.3.15#1"
+    }
   ]
 }

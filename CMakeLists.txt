@@ -60,6 +60,7 @@ add_library(assetbridge-core STATIC
     src/core/asset_converter.cpp
     src/core/asset_inspector.cpp
     src/core/batch_processor.cpp
+    src/core/batch_report_file.cpp
     src/core/batch_serializer.cpp
     src/core/companion_resolver.cpp
     src/core/conversion_serializer.cpp
@@ -129,6 +130,17 @@ target_compile_options(assetbridge-desktop PRIVATE /W4 /permissive- /utf-8)
 
 enable_testing()
 
+option(ASSETBRIDGE_TEST_GLB_BOUNDS "Check emitted GLB bounds (requires the fixed exporter)" OFF)
+if(ASSETBRIDGE_TEST_GLB_BOUNDS)
+    add_executable(assetbridge-glb-bounds-tests tests/glb_bounds_tests.cpp)
+    target_link_libraries(assetbridge-glb-bounds-tests PRIVATE assetbridge-core nlohmann_json::nlohmann_json)
+    target_compile_options(assetbridge-glb-bounds-tests PRIVATE /W4 /permissive- /utf-8)
+    add_test(NAME assetbridge-emitted-glb-bounds COMMAND assetbridge-glb-bounds-tests
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/assets"
+        "${CMAKE_CURRENT_BINARY_DIR}/glb-bounds-output")
+    set_tests_properties(assetbridge-emitted-glb-bounds PROPERTIES LABELS "unit;fidelity" TIMEOUT 30)
+endif()
+
 add_executable(assetbridge-tests
     tests/asset_inspector_tests.cpp
 )
@@ -176,6 +188,16 @@ add_executable(assetbridge-conversion-tests
 target_link_libraries(assetbridge-conversion-tests PRIVATE assetbridge-core assimp::assimp)
 target_compile_options(assetbridge-conversion-tests PRIVATE /W4 /permissive- /utf-8)
 
+add_executable(assetbridge-uv-normal-tests tests/uv_normal_tests.cpp)
+target_link_libraries(assetbridge-uv-normal-tests PRIVATE assetbridge-core nlohmann_json::nlohmann_json)
+target_compile_options(assetbridge-uv-normal-tests PRIVATE /W4 /permissive- /utf-8)
+add_test(NAME assetbridge-uv-normal-fidelity
+    COMMAND assetbridge-uv-normal-tests
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/assets/uv_normal_seam.obj"
+        "${CMAKE_CURRENT_BINARY_DIR}"
+)
+set_tests_properties(assetbridge-uv-normal-fidelity PROPERTIES LABELS "unit;fidelity" TIMEOUT 30)
+
 add_executable(assetbridge-assimp-texture-probe-tests
     tests/assimp_texture_probe_tests.cpp
 )
@@ -220,6 +242,13 @@ add_executable(assetbridge-batch-coordinator-tests
 
 target_link_libraries(assetbridge-batch-coordinator-tests PRIVATE assetbridge-batch)
 target_compile_options(assetbridge-batch-coordinator-tests PRIVATE /W4 /permissive- /utf-8)
+
+add_executable(assetbridge-batch-report-file-tests
+    tests/batch_report_file_tests.cpp
+)
+target_include_directories(assetbridge-batch-report-file-tests PRIVATE src/core)
+target_link_libraries(assetbridge-batch-report-file-tests PRIVATE assetbridge-core)
+target_compile_options(assetbridge-batch-report-file-tests PRIVATE /W4 /permissive- /utf-8)
 
 add_executable(assetbridge-batch-conversion-tests
     tests/batch_conversion_tests.cpp
@@ -281,6 +310,12 @@ set_tests_properties(assetbridge-scene-semantics PROPERTIES
 add_test(NAME assetbridge-desktop-state COMMAND assetbridge-desktop-state-tests)
 add_test(NAME assetbridge-desktop-batch-state COMMAND assetbridge-desktop-batch-state-tests)
 add_test(NAME assetbridge-batch-coordinator COMMAND assetbridge-batch-coordinator-tests)
+add_test(
+    NAME assetbridge-batch-report-file
+    COMMAND assetbridge-batch-report-file-tests
+        "${CMAKE_CURRENT_BINARY_DIR}/batch-report-file-output"
+)
+set_tests_properties(assetbridge-batch-report-file PROPERTIES TIMEOUT 30)
 add_test(
     NAME assetbridge-batch-conversion
     COMMAND assetbridge-batch-conversion-tests
@@ -786,6 +821,7 @@ set_tests_properties(
     assetbridge-texture-pipeline
     assetbridge-scene-semantics
     assetbridge-batch-coordinator
+    assetbridge-batch-report-file
     assetbridge-batch-conversion
     PROPERTIES LABELS "unit"
 )

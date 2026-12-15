@@ -25,6 +25,14 @@ The batch report is a root-level summary. Existing per-asset
 `conversion-report.json` files remain `assetbridge.conversion.v1` and are not
 embedded into the root report.
 
+Each writer stages and closes its complete JSON below the selected output root
+before publishing it as `batch-report.json` using one rename. If the rename
+fails, the previous report is not deleted and the per-asset conversion outputs
+remain unaffected. When multiple instances publish successfully to the same
+root, the last successful publish wins; separate roots are recommended when
+each batch needs its own retained summary. Staging is cleaned on normal exit,
+including ordinary write failures. This is not a power-loss recovery feature.
+
 ```json
 {
   "schema": "assetbridge.batch.v1",
